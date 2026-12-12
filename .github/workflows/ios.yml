@@ -17,6 +17,7 @@ jobs:
       OPENMINIS_REV: 1a71df0f381cefde80bf912b723de6f9831bc177
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
+      GOTOOLCHAIN: go1.25.5
     steps:
       - name: Fetch pinned upstream sources
         run: |
@@ -69,10 +70,25 @@ jobs:
           test -s deps/resources/libvdso.so.elf
           unzip -tq deps/resources/alpine-rootfs.zip
 
+      - name: Restore rclone framework
+        id: rclone
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: deps/frameworks/Rclone.xcframework
+          key: openminis-rclone-go1.25.5-xcode26.6-${{ env.OPENMINIS_REV }}
+
       - name: Build rclone
+        if: steps.rclone.outputs.cache-hit != 'true'
         run: |
           bash deps/build_rclone_ios.sh
           go clean -cache
+
+      - name: Cache rclone for build retries
+        if: steps.rclone.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: deps/frameworks/Rclone.xcframework
+          key: ${{ steps.rclone.outputs.cache-primary-key }}
 
       - name: Compile iPhoneOS Release
         run: |
