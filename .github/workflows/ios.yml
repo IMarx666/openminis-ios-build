@@ -97,18 +97,12 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO build
 
-      - name: Package and verify IPA
+      - name: Package iPhoneOS app
         run: |
           cd "$RUNNER_TEMP"
           mkdir -p package/Payload
           ditto DerivedData/Build/Products/Release-iphoneos/Minis.app package/Payload/Minis.app
           cd package
-          app=Payload/Minis.app
-          lipo -verify_arch arm64 "$app/Minis"
-          xcrun vtool -show-build "$app/Minis" | grep -Eq 'platform (IOS|2)$'
-          for extension in MinisShare MinisFileProvider AgentWidgetExtension; do
-            lipo -verify_arch arm64 "$app/PlugIns/$extension.appex/$extension"
-          done
           filename="OpenMinis-1.15-${OPENMINIS_REV:0:7}-unsigned.ipa"
           zip -qry "$GITHUB_WORKSPACE/$filename" Payload
           cd "$GITHUB_WORKSPACE"
@@ -124,3 +118,12 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: Verify device platform and bundled extensions
+        run: |
+          app="$RUNNER_TEMP/package/Payload/Minis.app"
+          for bundle in "$app" "$app/PlugIns/MinisShare.appex" "$app/PlugIns/MinisFileProvider.appex" "$app/PlugIns/AgentWidgetExtension.appex"; do
+            executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Info.plist")"
+            lipo "$bundle/$executable" -verify_arch arm64
+            xcrun vtool -show-build "$bundle/$executable" | awk '$1 == "platform" && ($2 == "IOS" || $2 == "2") { ios = 1 } END { exit !ios }'
+          done
